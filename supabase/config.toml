@@ -1,0 +1,24 @@
+# Minimal Supabase CLI config; anything not set here uses the CLI defaults.
+# `pnpm dlx supabase start` runs the local stack, `supabase db reset` re-applies
+# migrations + seed.sql.
+project_id = "cabdesk"
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[realtime]
+enabled = true
+
+[auth]
+site_url = "http://127.0.0.1:3000"
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[auth.sms]
+# Passenger sign-up is by phone + SMS code (spec section 7). Configure Twilio
+# under [auth.sms.twilio] with env() secrets before enabling in production.
+enable_signup = true
+enable_confirmations = true
