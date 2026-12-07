@@ -25,7 +25,7 @@ Demo logins (password `password123`): `admin@`, `dispatch@`, `driver1@` … `dri
 ## Tests
 
 ```bash
-pnpm db:test                         # migrations + seed + 54 RLS / lifecycle checks on plain Postgres + PostGIS
+pnpm db:test                         # migrations + seed + 58 RLS / lifecycle checks on plain Postgres + PostGIS
 pnpm turbo run test typecheck lint   # shared unit tests, typecheck, lint
 ```
 
@@ -41,6 +41,23 @@ pnpm turbo run test typecheck lint   # shared unit tests, typecheck, lint
   drivers see jobs offered or assigned to them; dispatchers and admins see their whole operator.
   Roles come from `app_metadata`, so users cannot sign themselves up as staff.
 
+## Dispatch console
+
+Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passengers are turned away.
+
+- **Access:** `src/proxy.ts` refreshes the Supabase session and sends signed-out visitors to `/login`;
+  `requireStaff()` in `src/lib/auth.ts` verifies the user and checks the role on every page; RLS guards the data.
+  Settings is admin-only.
+- **Live map** (`/`): every driver coloured by status, with heading; pickup pins for jobs waiting or under way
+  (unallocated ones pulse). Drivers with no location for 60 s show as *No signal*, the same rule dispatch uses.
+  Side panel: counts per status (also the legend), jobs waiting for a driver, and the driver list. Click to zoom.
+- **Realtime:** one Supabase Realtime channel for drivers and bookings. If it drops, the map refreshes every 10 s
+  until it reconnects, then catches up once.
+- **Map tiles:** OpenStreetMap by default (development only, see their tile policy). Set
+  `NEXT_PUBLIC_MAP_STYLE_URL` to a MapTiler, Mapbox or Stadia style for production.
+
 ## Status
 
-Build order step 1 (monorepo, migrations, RLS, seed) is done. Next: step 2, auth and the console shell with a live driver map.
+- Step 1 done: monorepo, migrations, RLS, seed.
+- Step 2 done: console sign-in and roles, app shell, live driver map.
+- Next: step 3, booking creation in the console and the job board.
