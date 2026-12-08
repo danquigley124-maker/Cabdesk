@@ -27,9 +27,11 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
-  const onLogin = request.nextUrl.pathname === "/login";
+  const path = request.nextUrl.pathname;
+  // API routes answer 401 themselves rather than redirecting.
+  const open = path === "/login" || path.startsWith("/api/");
 
-  if (!signedIn && !onLogin) {
+  if (!signedIn && !open) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = request.nextUrl.pathname === "/" ? "" : `?next=${encodeURIComponent(request.nextUrl.pathname)}`;

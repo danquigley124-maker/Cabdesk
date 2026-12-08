@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { NavLink } from "@/components/nav-link";
 import { requireStaff } from "@/lib/auth";
@@ -25,7 +26,14 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </div>
         <nav className="flex-1 space-y-1" aria-label="Console">
-          {NAV.map((n) => <NavLink key={n.href} href={n.href}>{n.label}</NavLink>)}
+          {/* The active-page highlight reads the URL, so it needs a boundary on dynamic routes. */}
+          <Suspense fallback={NAV.map((n) => (
+            <Link key={n.href} href={n.href} className="block rounded-md px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white">
+              {n.label}
+            </Link>
+          ))}>
+            {NAV.map((n) => <NavLink key={n.href} href={n.href}>{n.label}</NavLink>)}
+          </Suspense>
           <Suspense>
             <AdminNav />
           </Suspense>

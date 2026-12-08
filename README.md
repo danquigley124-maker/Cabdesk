@@ -56,8 +56,20 @@ Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passenge
 - **Map tiles:** OpenStreetMap by default (development only, see their tile policy). Set
   `NEXT_PUBLIC_MAP_STYLE_URL` to a MapTiler, Mapbox or Stadia style for production.
 
+## Jobs
+
+- **Job board** (`/jobs`): Waiting (unallocated first), Pre-booked (beyond the release window), Active and
+  Finished (last 7 days); search by number, name, phone or address. Updates live.
+- **New phone booking** (`/jobs/new`): address search, stops, ASAP or later, vehicle, payment, notes and a live
+  fare estimate. A phone number that belongs to a passenger account links the booking to it.
+- **Booking page** (`/jobs/<id>`): details, the full audit timeline, and actions that depend on the status:
+  assign (available drivers, matching vehicle and nearest first), reassign, return to queue, no-show,
+  cancel with a reason, edit details, correct the final fare.
+- **Address search** uses Google Places when `GOOGLE_MAPS_API_KEY` is set (server-side only), otherwise the free
+  Photon/OpenStreetMap service, which is fine for development but not production volumes.
+
 ## Status
 
 - Step 1 done: monorepo, migrations, RLS, seed.
 - Step 2 done: console sign-in and roles, app shell, live driver map.
-- Next: step 3, booking creation in the console and the job board.
+- Step 3 done: booking creation, job board, booking page with timeline and dispatcher actions.

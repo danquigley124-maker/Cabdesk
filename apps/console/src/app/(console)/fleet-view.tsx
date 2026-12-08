@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BOOKING_STATUS_LABELS } from "@cabdesk/shared";
 import { LiveMap } from "@/components/live-map";
@@ -98,6 +99,11 @@ export function FleetView({ operatorId, initial, renderedAt, styleUrl }: {
                       </div>
                     )}
                   </button>
+                  {selectedId === b.id && (
+                    <Link href={`/jobs/${b.id}`} className="block border-b border-slate-100 bg-slate-100 px-4 pb-2.5 text-sm font-medium text-slate-900 underline-offset-2 hover:underline">
+                      Open booking #{b.number} →
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
