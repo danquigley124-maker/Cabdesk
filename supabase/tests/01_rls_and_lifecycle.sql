@@ -62,15 +62,18 @@ begin;
 select pg_temp.act_as(:rider2);
 select pg_temp.check((select count(*) from drivers) = 1, 'passenger on a trip sees their driver');
 select pg_temp.check((select plate from vehicles) = 'LD24 MNO', 'passenger on a trip sees the vehicle');
-select pg_temp.check((select count(*) from profiles) = 2, 'passenger sees own + driver profile');
+select pg_temp.check((select count(*) from profiles) = 1, 'passenger cannot read the driver''s profile (phone, email)');
 rollback;
 
 -- ------------------------------------------------------------ passenger writes
 begin;
 select pg_temp.act_as(:rider1);
-insert into bookings (operator_id, passenger_id, pickup_address, pickup_point, source)
-values ('00000000-0000-0000-0000-000000000001', :rider1, 'Somewhere', 'SRID=4326;POINT(-0.1 51.5)', 'app');
-select pg_temp.check((select count(*) from bookings) = 3, 'passenger can create a pending booking');
+do $$ begin
+  insert into public.bookings (operator_id, passenger_id, pickup_address, pickup_point, source, fare_estimate)
+  values ('00000000-0000-0000-0000-000000000001', auth.uid(), 'Somewhere', 'SRID=4326;POINT(-0.1 51.5)', 'app', 0.01);
+  raise exception 'FAILED: passenger inserted a booking with their own fare';
+exception when insufficient_privilege then raise notice 'ok - passengers book through passenger_create_booking only';
+end $$;
 do $$ begin
   insert into public.bookings (operator_id, passenger_id, pickup_address, pickup_point, source, status, driver_id)
   values ('00000000-0000-0000-0000-000000000001', auth.uid(), 'X', 'SRID=4326;POINT(-0.1 51.5)', 'app',

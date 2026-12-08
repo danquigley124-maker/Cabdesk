@@ -23,6 +23,18 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "cabdesk-passenger"
+    "scheme": "cabdesk-passenger",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "CabDesk uses your location to set your pickup point."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

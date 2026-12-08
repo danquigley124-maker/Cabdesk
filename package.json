@@ -8,7 +8,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "db:test": "bash scripts/test-db.sh"
+    "db:test": "bash scripts/test-db.sh",
+    "sync:edge": "node scripts/sync-edge-shared.mjs"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

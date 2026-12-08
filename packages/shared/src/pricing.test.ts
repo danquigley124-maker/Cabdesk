@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { approximateRoute, haversineKm, isValidLatLng } from "./geo";
 import { estimateFare, formatMoney, roundFare } from "./pricing";
-import { normalisePhone, validateBookingInput, type BookingInput } from "./booking-input";
+import { normalisePhone, toE164, validateBookingInput, type BookingInput } from "./booking-input";
 
 const KINGS_CROSS = { lat: 51.532, lng: -0.124 };
 const TATE_MODERN = { lat: 51.5076, lng: -0.0994 };
@@ -72,5 +72,39 @@ describe("booking input", () => {
   it("normalises phone numbers", () => {
     expect(normalisePhone(" +44 (7700) 900-301 ")).toBe("+447700900301");
     expect(normalisePhone("abc")).toBeNull();
+  });
+});
+
+// The database works out passenger fares itself (passenger_quote in
+// supabase/migrations/20261208000004_passenger.sql). These same routes and
+// numbers are checked there in supabase/tests/06_passenger.sql: change both together.
+describe("fare parity with the database", () => {
+  const saloon = { base: 3.5, per_km: 1.6, per_minute: 0.3, minimum: 8 };
+  const mpv = { base: 4.5, per_km: 2.0, per_minute: 0.35, minimum: 10 };
+  const kx = { lat: 51.532, lng: -0.124 }, tate = { lat: 51.5076, lng: -0.0994 };
+  const bank = { lat: 51.5133, lng: -0.0886 }, near = { lat: 51.533, lng: -0.125 };
+  it.each([
+    ["King's Cross to Tate Modern", [kx, tate], 13.2, 16.3],
+    ["via Bank", [kx, bank, tate], 16.1, 20.0],
+    ["minimum fare", [kx, near], 8.0, 10.0],
+  ] as const)("%s", (_name, points, saloonFare, mpvFare) => {
+    const route = approximateRoute([...points]);
+    expect(estimateFare({ tariff: saloon, ...route }).total).toBe(saloonFare);
+    expect(estimateFare({ tariff: mpv, ...route }).total).toBe(mpvFare);
+  });
+});
+
+describe("toE164", () => {
+  it("adds the default country code to local numbers", () => {
+    expect(toE164("07700 900555")).toBe("+447700900555");
+    expect(toE164("0412 345 678", "61")).toBe("+61412345678");
+  });
+  it("keeps international numbers", () => {
+    expect(toE164("+44 7700 900555")).toBe("+447700900555");
+    expect(toE164("0044 7700 900555")).toBe("+447700900555");
+  });
+  it("refuses numbers it can't place", () => {
+    expect(toE164("7700 900555")).toBeNull();
+    expect(toE164("call me")).toBeNull();
   });
 });

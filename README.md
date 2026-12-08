@@ -18,8 +18,10 @@ pnpm install
 pnpm dlx supabase start          # local Supabase in Docker: applies migrations + seed
 cp .env.example apps/console/.env.local   # fill in the anon key printed by `supabase start`
 cp .env.example apps/driver/.env.local    # on a phone, use your computer's LAN IP instead of 127.0.0.1
+cp .env.example apps/passenger/.env.local
 pnpm --filter @cabdesk/console dev
 pnpm --filter @cabdesk/driver start
+pnpm --filter @cabdesk/passenger start   # press w for the web booking page
 ```
 
 Demo logins (password `password123`): `admin@`, `dispatch@`, `driver1@` … `driver6@`, `rider1@` … `rider3@` – all `@cabdesk.test`.
@@ -27,7 +29,7 @@ Demo logins (password `password123`): `admin@`, `dispatch@`, `driver1@` … `dri
 ## Tests
 
 ```bash
-pnpm db:test                         # migrations + seed + 121 RLS / lifecycle / dispatch checks on plain Postgres + PostGIS
+pnpm db:test                         # migrations + seed + 157 RLS / lifecycle / dispatch / passenger checks on plain Postgres + PostGIS
 pnpm turbo run test typecheck lint   # unit tests, typecheck, lint for every package
 ```
 
@@ -91,6 +93,33 @@ Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passenge
 Background location needs a development build (`pnpm --filter @cabdesk/driver exec expo run:android` or
 `run:ios`); Expo Go only tracks while the app is open.
 
+## Passenger app
+
+Also serves as the **web booking page**: `pnpm --filter @cabdesk/passenger exec expo export -p web` builds a static
+site you can host anywhere.
+
+- **Sign up / sign in** with a code by SMS (local numbers get `EXPO_PUBLIC_DEFAULT_COUNTRY_CODE`, 44 by default),
+  then a name for the driver to ask for. Email + password still works for the demo accounts.
+- **Book:** destination and pickup by search or current location, saved places, up to 3 stops, now or a 15-minute
+  slot up to 3 days ahead, car type with its price, a note for the driver. Prices come from the database
+  (`passenger_quote`), and `passenger_create_booking` works the fare out again, so the app can't set its own.
+  A retried tap books once.
+- **Track:** status, live car on the map (Apple Maps on iOS, Google Maps on Android, a simple diagram on the web),
+  driver first name, rating, car and plate, rough ETA. Updates over Realtime, with a 10 s refresh fallback.
+- **Cancel:** free until the driver has been on the way for `cancel_grace_s` (120 s), then `cancel_fee`. The fee
+  is shown before confirming and recorded on the booking; charging it comes with payments.
+- **After:** final fare, 1–5 star rating with a comment (feeds the driver's average), trip history, book again or
+  book the way back.
+- **Account:** name, Home and Work (or more) saved places, sign out.
+
+Passengers can no longer read their driver's profile (phone, email); `passenger_trip_driver` returns only what
+they need. Address search goes through the `places` Edge Function, so the Google key stays server-side:
+`supabase functions deploy places` (it uses Photon/OpenStreetMap until `GOOGLE_MAPS_API_KEY` is set).
+For Android builds set `GOOGLE_MAPS_ANDROID_API_KEY` (an Android-restricted Maps SDK key) when building.
+
+The Edge Functions can't import `packages/shared`, so `pnpm sync:edge` copies what they need into
+`supabase/functions/_shared`; a test fails if a copy is out of date.
+
 ## Dispatch engine
 
 Runs in the database (`supabase/migrations/20261208000003_dispatch_engine.sql`), so choosing a driver,
@@ -144,3 +173,5 @@ If the Routes API fails or times out, that run falls back to straight-line dista
   earnings).
 - Step 5 done: dispatch engine (auto dispatch, offer expiry, retries, unallocated alerts, pre-book release,
   optional road-ETA ranking).
+- Step 6 done: passenger app and web booking page (SMS sign-up, booking with server-side fares, live tracking,
+  cancel with fee, rating, history, saved places).

@@ -26,6 +26,22 @@ export const normalisePhone = (raw: string): string | null => {
   return /^\+?\d{7,15}$/.test(digits) ? digits : null;
 };
 
+/**
+ * Full international format (+447700900123) for SMS sign-in, which needs one.
+ * Local numbers with a leading 0 get the default country code (UK unless set);
+ * 00-prefixed numbers are treated as international. Null if it can't tell.
+ */
+export const toE164 = (raw: string, defaultCountryCode = "44"): string | null => {
+  const n = normalisePhone(raw);
+  if (!n) return null;
+  let e164: string;
+  if (n.startsWith("+")) e164 = n;
+  else if (n.startsWith("00")) e164 = `+${n.slice(2)}`;
+  else if (n.startsWith("0")) e164 = `+${defaultCountryCode}${n.slice(1)}`;
+  else return null;
+  return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
+};
+
 const MAX_ADVANCE_DAYS = 90;
 
 export function validateBookingInput(

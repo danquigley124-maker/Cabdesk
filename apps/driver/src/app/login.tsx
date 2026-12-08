@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { normalisePhone } from "@cabdesk/shared";
+import { toE164 } from "@cabdesk/shared";
 import { Banner, Button, colors, text } from "../components/ui";
 import { supabase } from "../lib/supabase";
+
+// Country for numbers typed without one (07700... -> +447700...).
+const COUNTRY_CODE = process.env.EXPO_PUBLIC_DEFAULT_COUNTRY_CODE || "44";
 
 type Mode = "email" | "phone";
 
@@ -34,12 +37,12 @@ export default function Login() {
   // After sign-in the root layout's guard swaps this screen for the app.
   const signInEmail = () => run(() => supabase.auth.signInWithPassword({ email: email.trim(), password }));
   const sendCode = async () => {
-    const p = normalisePhone(phone);
+    const p = toE164(phone, COUNTRY_CODE);
     if (!p) { setError("Enter your phone number with the country code, e.g. +44 7700 900123."); return; }
     // Drivers are set up by the office, so never create an account here.
     if (await run(() => supabase.auth.signInWithOtp({ phone: p, options: { shouldCreateUser: false } }))) setCodeSent(true);
   };
-  const verify = () => run(() => supabase.auth.verifyOtp({ phone: normalisePhone(phone)!, token: code.trim(), type: "sms" }));
+  const verify = () => run(() => supabase.auth.verifyOtp({ phone: toE164(phone, COUNTRY_CODE)!, token: code.trim(), type: "sms" }));
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
