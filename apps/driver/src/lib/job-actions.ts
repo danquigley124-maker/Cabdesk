@@ -14,7 +14,7 @@ const store: OutboxStore = {
 async function send(item: OutboxItem): Promise<SendResult> {
   try {
     const { error } = item.kind === "advance"
-      ? await supabase.rpc("driver_advance_booking", { p_booking: item.bookingId, p_status: item.status, p_fare: item.fare ?? null })
+      ? await supabase.rpc("driver_advance_booking", { p_booking: item.bookingId, p_status: item.status, p_at: new Date(item.at).toISOString() })
       : await supabase.rpc("driver_release_booking", { p_booking: item.bookingId, p_reason: item.reason });
     if (!error) return { ok: true };
     return { ok: false, retryable: isNetworkError(error), message: error.message };

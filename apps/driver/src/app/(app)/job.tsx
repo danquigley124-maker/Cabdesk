@@ -1,10 +1,13 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { BOOKING_STATUS_LABELS, formatMoney, NEXT_DRIVER_STEP, type Stop } from "@cabdesk/shared";
 import { Banner, Button, Card, colors, text } from "../../components/ui";
 import { useDriverContext } from "../../lib/driver-context";
 import { runJobAction } from "../../lib/job-actions";
+import { clearMeter } from "../../lib/meter";
+import { supabase } from "../../lib/supabase";
+import { useLiveMeter, type LiveMeter } from "../../lib/use-meter";
 import { navigationUrl, type NavApp } from "../../lib/policy";
 
 const NAV_APPS: { app: NavApp; label: string }[] = [
@@ -19,16 +22,25 @@ function backToShift() {
   else router.replace("/");
 }
 
+/** What's left on screen after the driver taps Complete: the fare to collect, and a way to dispute it. */
+type Finished = { bookingId: string; number: number; payment: string; meterFare: number | null; queued: boolean };
+
 export default function JobScreen() {
+  const [finished, setFinished] = useState<Finished | null>(null);
+  if (finished) return <TripDone trip={finished} />;
+  return <CurrentJob onFinished={setFinished} />;
+}
+
+function CurrentJob({ onFinished }: { onFinished: (f: Finished) => void }) {
   const { state, refresh, flushOutbox } = useDriverContext();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
-  const [fareText, setFareText] = useState("");
   const [releasing, setReleasing] = useState(false);
   const [reason, setReason] = useState("");
   const job = state?.job;
+  const meter = useLiveMeter(job?.id ?? "", job?.status === "on_trip");
 
   if (!job) {
     return (
@@ -45,15 +57,13 @@ export default function JobScreen() {
     ? (job.dropoff_lat != null && job.dropoff_lng != null ? { lat: job.dropoff_lat, lng: job.dropoff_lng } : null)
     : { lat: job.pickup_lat, lng: job.pickup_lng };
   const next = NEXT_DRIVER_STEP[job.status];
-  // Without a drop-off there's no estimate: the driver enters the fare (the meter arrives in build step 7).
-  const needsFare = job.fare_estimate == null;
 
-  async function act(item: Parameters<typeof runJobAction>[0], after?: () => void) {
+  async function act(item: Parameters<typeof runJobAction>[0], after?: (r: "sent" | "queued") => void) {
     setBusy(true); setProblem(null); setNotice(null);
     try {
       const r = await runJobAction(item);
       if (r === "queued") setNotice("No signal. Saved, and it'll send as soon as you're back online.");
-      after?.();
+      after?.(r);
       await refresh();
       await flushOutbox();
     } catch (e) {
@@ -65,16 +75,17 @@ export default function JobScreen() {
 
   function step() {
     if (!next) return;
-    if (next.to === "completed") { setCompleting(true); setFareText(job!.fare_estimate?.toString() ?? ""); return; }
+    if (next.to === "completed") { setCompleting(true); return; }
     void act({ kind: "advance", bookingId: job!.id, status: next.to as "driver_arrived" | "on_trip", at: Date.now() });
   }
 
   function complete() {
-    const fare = needsFare ? Number(fareText) : undefined;
-    if (needsFare && (!Number.isFinite(fare) || fare! <= 0)) { setProblem("Enter the fare."); return; }
-    void act({ kind: "advance", bookingId: job!.id, status: "completed", fare, at: Date.now() }, () => {
+    const j = job!;
+    const shown = meter?.fare ?? j.fare_estimate ?? null;
+    void act({ kind: "advance", bookingId: j.id, status: "completed", at: Date.now() }, (r) => {
       setCompleting(false);
-      backToShift();
+      void clearMeter();
+      onFinished({ bookingId: j.id, number: j.number, payment: j.payment_method, meterFare: shown, queued: r === "queued" });
     });
   }
 
@@ -116,6 +127,8 @@ export default function JobScreen() {
         )}
       </Card>
 
+      {meter && <MeterCard meter={meter} />}
+
       {destination && (
         <View style={styles.navRow}>
           {NAV_APPS.map(({ app, label }) => (
@@ -129,14 +142,9 @@ export default function JobScreen() {
       {completing ? (
         <Card>
           <Text style={text.h2}>Complete the trip</Text>
-          {needsFare ? (
-            <TextInput style={styles.input} keyboardType="decimal-pad" placeholder="Fare, e.g. 14.50" value={fareText}
-              onChangeText={setFareText} accessibilityLabel="Fare" autoFocus />
-          ) : (
-            <Text style={styles.fare}>{formatMoney(job.fare_estimate)}</Text>
-          )}
+          <Text style={styles.fare}>{formatMoney(meter?.fare ?? job.fare_estimate)}</Text>
           <Text style={text.muted}>
-            {job.payment_method === "cash" ? "Collect this in cash." : "The passenger’s card will be charged."} Fare changes need the office’s approval.
+            The office works out the final fare from the route you drove. You can ask for a change afterwards.
           </Text>
           <Button title="Complete" variant="success" large onPress={complete} busy={busy} />
           <Button title="Back" variant="secondary" onPress={() => setCompleting(false)} />
@@ -161,6 +169,81 @@ export default function JobScreen() {
           <Button title="Can't do this job" variant="danger" onPress={() => setReleasing(true)} disabled={busy} />
         )
       )}
+    </ScrollView>
+  );
+}
+
+function MeterCard({ meter }: { meter: LiveMeter }) {
+  const surcharges = meter.ctx.surcharges.map((x) => x.name).join(", ");
+  return (
+    <Card>
+      <Text style={text.label}>Meter</Text>
+      <Text style={styles.fare} accessibilityLabel={`Meter ${formatMoney(meter.fare)}`}>{formatMoney(meter.fare)}</Text>
+      <Text style={text.muted}>
+        {meter.km.toFixed(1)} km · {Math.floor(meter.minutes)} min{meter.waitingMin > 0 ? ` · ${Math.round(meter.waitingMin)} min waiting` : ""} · {meter.ctx.tariff_name}
+      </Text>
+      {surcharges !== "" && <Text style={text.muted}>Includes {surcharges}</Text>}
+    </Card>
+  );
+}
+
+function TripDone({ trip }: { trip: Finished }) {
+  const [fare, setFare] = useState<number | null>(trip.meterFare);
+  const [confirmed, setConfirmed] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone?: "danger"; text: string } | null>(null);
+
+  // The server's final fare, once the completion has reached it.
+  useEffect(() => {
+    if (trip.queued) return;
+    let stop = false;
+    void supabase.from("bookings").select("fare_final").eq("id", trip.bookingId).maybeSingle().then(({ data }) => {
+      if (stop || data?.fare_final == null) return;
+      setFare(Number(data.fare_final));
+      setConfirmed(true);
+    });
+    return () => { stop = true; };
+  }, [trip]);
+
+  async function request() {
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) { setMessage({ tone: "danger", text: "Enter the fare you charged." }); return; }
+    if (!why.trim()) { setMessage({ tone: "danger", text: "Say why, e.g. extra stop." }); return; }
+    setBusy(true); setMessage(null);
+    const { error } = await supabase.rpc("driver_request_fare_adjustment", { p_booking: trip.bookingId, p_fare: value, p_reason: why.trim() });
+    setBusy(false);
+    if (error) { setMessage({ tone: "danger", text: error.message }); return; }
+    setAsking(false); setRequested(true);
+    setMessage({ text: "Sent to the office. You'll see the change in your earnings once they approve it." });
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <Text style={text.h2}>Job #{trip.number} done</Text>
+      {message && <Banner tone={message.tone} text={message.text} />}
+      <Card>
+        <Text style={text.label}>{trip.payment === "cash" ? "Collect in cash" : trip.payment === "card" ? "Charged to the passenger’s card" : "Charged to the account"}</Text>
+        <Text style={styles.fare} accessibilityLabel="Final fare">{formatMoney(fare)}</Text>
+        {!confirmed && <Text style={text.muted}>{trip.queued ? "Waiting for signal to confirm the fare." : "Confirming with the office…"}</Text>}
+      </Card>
+      {asking ? (
+        <Card>
+          <Text style={text.h2}>Ask for a fare change</Text>
+          <TextInput style={styles.input} keyboardType="decimal-pad" placeholder="Fare, e.g. 18.50" value={amount}
+            onChangeText={setAmount} accessibilityLabel="New fare" autoFocus />
+          <TextInput style={styles.input} placeholder="Reason, e.g. extra stop" value={why} onChangeText={setWhy}
+            accessibilityLabel="Reason for the change" maxLength={200} />
+          <Button title="Send to the office" busy={busy} onPress={request} />
+          <Button title="Cancel" variant="secondary" onPress={() => setAsking(false)} />
+        </Card>
+      ) : !requested && (
+        <Button title="Ask for a fare change" variant="secondary" onPress={() => setAsking(true)} disabled={trip.queued && !confirmed} />
+      )}
+      <Button title="Back to shift" large onPress={() => backToShift()} />
     </ScrollView>
   );
 }

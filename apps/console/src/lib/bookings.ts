@@ -133,3 +133,23 @@ export async function activeTariffs(operatorId: string): Promise<Tariff[]> {
   if (error) throw new Error(error.message);
   return data ?? [];
 }
+
+export type FareAdjustment = {
+  id: string; booking_id: string; current_fare: number | null; requested_fare: number; reason: string;
+  status: "pending" | "approved" | "rejected"; decision_note: string | null; created_at: string; decided_at: string | null;
+  requester: { name: string | null } | null;
+  booking?: { number: number } | null;
+};
+
+/** Drivers' requests to change a final fare: for one booking, or everything still waiting. */
+export async function fareAdjustments(operatorId: string, opts: { bookingId?: string; pendingOnly?: boolean }) {
+  const db = await createClient();
+  let q = db.from("fare_adjustments")
+    .select("id, booking_id, current_fare, requested_fare, reason, status, decision_note, created_at, decided_at, requester:profiles!fare_adjustments_requested_by_fkey(name), booking:bookings(number)")
+    .eq("operator_id", operatorId).order("created_at", { ascending: false }).limit(50);
+  if (opts.bookingId) q = q.eq("booking_id", opts.bookingId);
+  if (opts.pendingOnly) q = q.eq("status", "pending");
+  const { data, error } = await q.returns<FareAdjustment[]>();
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}

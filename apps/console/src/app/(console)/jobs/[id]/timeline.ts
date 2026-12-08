@@ -8,6 +8,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 const SOURCE_LABELS: Record<string, string> = { app: "the app", phone: "phone", web: "the website", dispatcher: "the console" };
 
+const money = (x: unknown) => (x == null ? "none" : Number(x).toFixed(2));
 const status = (s: unknown) => BOOKING_STATUS_LABELS[s as BookingStatus] ?? String(s);
 
 /** One readable line per audit event. */
@@ -36,6 +37,14 @@ export function describeEvent(e: EventRow, driverName: (id: unknown) => string):
       return p.reason === "max_offers"
         ? "Auto dispatch gave up: no driver accepted"
         : "Auto dispatch gave up: no driver found in time";
+    case "fare_adjustment_requested":
+      return `Driver asked to change the fare to ${money(p.to)} (was ${money(p.from)}) · “${String(p.reason)}”`;
+    case "fare_adjustment_approved":
+      return `Fare change to ${money(p.fare)} approved${p.note ? ` · “${String(p.note)}”` : ""}`;
+    case "fare_adjustment_rejected":
+      return `Fare change to ${money(p.fare)} turned down${p.note ? ` · “${String(p.note)}”` : ""}`;
+    case "rated":
+      return `Passenger rated the trip ${String(p.rating)}/5`;
     default:
       return e.type.replace(/_/g, " ");
   }

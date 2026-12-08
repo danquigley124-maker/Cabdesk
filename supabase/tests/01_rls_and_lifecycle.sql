@@ -168,10 +168,10 @@ select pg_temp.check(respond_to_offer('60000000-0000-0000-0000-000000000002', tr
 select pg_temp.check(respond_to_offer('60000000-0000-0000-0000-000000000002', true) = 'accepted', 'accept is idempotent');
 select driver_advance_booking(:b_pending, 'driver_arrived');
 select driver_advance_booking(:b_pending, 'on_trip');
-select driver_advance_booking(:b_pending, 'completed', 15.40);
+select driver_advance_booking(:b_pending, 'completed');
 select pg_temp.check(driver_advance_booking(:b_pending, 'completed') = 'completed', 'complete is idempotent');
 reset role;
-select pg_temp.check((select fare_final from bookings where id = :b_pending) = 15.40, 'final fare recorded');
+select pg_temp.check((select fare_final from bookings where id = :b_pending) = 14.80, 'no GPS trail: final fare is the estimate');
 select pg_temp.check((select status from drivers where id = :driver4) = 'available', 'driver available after completing');
 select pg_temp.check((select last_job_completed_at > now() - interval '1 minute' from drivers where id = :driver4), 'last job time updated');
 select pg_temp.check(

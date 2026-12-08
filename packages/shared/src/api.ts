@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { PricingContext } from "./pricing";
 import type { BookingStatus, DriverStatus, LatLng, OfferStatus } from "./types";
 
 /** Create a client with the anon key. Never pass the service role key from an app. */
@@ -29,10 +30,20 @@ export const rpc = (db: SupabaseClient) => ({
 
   driverAdvanceBooking: async (
     bookingId: string, status: Extract<BookingStatus, "driver_arrived" | "on_trip" | "completed" | "no_show">,
-    fare?: number,
+    /** When the driver tapped; the offline queue may send it later. The server works out the fare. */
+    at?: Date,
   ) => unwrap<BookingStatus>(await db.rpc("driver_advance_booking", {
-    p_booking: bookingId, p_status: status, p_fare: fare ?? null,
+    p_booking: bookingId, p_status: status, p_at: at?.toISOString() ?? null,
   })),
+
+  driverTripPricing: async (bookingId: string) =>
+    unwrap<PricingContext | null>(await db.rpc("driver_trip_pricing", { p_booking: bookingId })),
+
+  driverRequestFareAdjustment: async (bookingId: string, fare: number, reason: string) =>
+    unwrap<string>(await db.rpc("driver_request_fare_adjustment", { p_booking: bookingId, p_fare: fare, p_reason: reason })),
+
+  dispatcherDecideFareAdjustment: async (adjustmentId: string, approve: boolean, note?: string) =>
+    unwrap(await db.rpc("dispatcher_decide_fare_adjustment", { p_adjustment: adjustmentId, p_approve: approve, p_note: note ?? null })),
 
   driverReleaseBooking: async (bookingId: string, reason: string) =>
     unwrap(await db.rpc("driver_release_booking", { p_booking: bookingId, p_reason: reason })),

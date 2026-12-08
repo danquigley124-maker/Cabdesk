@@ -47,12 +47,15 @@ export default function Book() {
 
   // Prices for each car once both ends are known, worked out by the server.
   const points = draft.pickup && draft.dropoff ? [draft.pickup, ...draft.stops, draft.dropoff] : null;
-  const quoteKey = points ? points.map((p) => `${p.lat},${p.lng}`).join("|") : "";
+  // The pickup time matters: night and other time-based surcharges apply then.
+  const quoteAt = later && draft.pickupTime ? draft.pickupTime.toISOString() : "";
+  const quoteKey = points ? points.map((p) => `${p.lat},${p.lng}`).join("|") + "@" + quoteAt : "";
   useEffect(() => {
     if (!quoteKey) return;
     let live = true;
-    const pts = quoteKey.split("|").map((s) => { const [lat, lng] = s.split(",").map(Number); return { lat, lng }; });
-    void supabase.rpc("passenger_quote", { p_points: pts }).then(({ data, error }) => {
+    const [route, at] = quoteKey.split("@");
+    const pts = route.split("|").map((s) => { const [lat, lng] = s.split(",").map(Number); return { lat, lng }; });
+    void supabase.rpc("quote_fares", { p_points: pts, p_pickup_time: at || null }).then(({ data, error }) => {
       if (!live) return;
       if (error) { setQuoteError("Couldn't get prices. Check your connection."); return; }
       setQuoteError(null);

@@ -1,5 +1,6 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
+import { recordMeterFix } from "./meter";
 import { locationIntervals } from "./policy";
 import { supabase } from "./supabase";
 
@@ -13,6 +14,10 @@ export const LOCATION_TASK = "cabdesk-driver-location";
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
   const fix = data.locations.reduce((a, b) => (b.timestamp > a.timestamp ? b : a));
+  // Every fix counts for the meter, in time order; only the newest is sent.
+  for (const l of [...data.locations].sort((a, b) => a.timestamp - b.timestamp)) {
+    await recordMeterFix({ lat: l.coords.latitude, lng: l.coords.longitude, accuracy: l.coords.accuracy, at: l.timestamp });
+  }
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) return; // signed out: nothing to report
   await supabase.rpc("driver_update_location", {

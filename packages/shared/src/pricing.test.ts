@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { approximateRoute, haversineKm, isValidLatLng } from "./geo";
-import { estimateFare, formatMoney, roundFare } from "./pricing";
+import { addFix, approximateRoute, haversineKm, isValidLatLng } from "./geo";
+import { estimateFare, formatMoney, meterFare, roundFare, type PricingContext } from "./pricing";
 import { normalisePhone, toE164, validateBookingInput, type BookingInput } from "./booking-input";
 
 const KINGS_CROSS = { lat: 51.532, lng: -0.124 };
@@ -106,5 +106,49 @@ describe("toE164", () => {
   it("refuses numbers it can't place", () => {
     expect(toE164("7700 900555")).toBeNull();
     expect(toE164("call me")).toBeNull();
+  });
+});
+
+// Same contexts and numbers as fare_total() in supabase/tests/07_pricing.sql: change both together.
+describe("meterFare parity with the database", () => {
+  const ctx = (o: Partial<PricingContext>): PricingContext => ({
+    tariff_id: "t", tariff_name: "Standard", vehicle_type: "saloon",
+    base: 3.5, per_km: 1.6, per_minute: 0.3, minimum: 8, waiting_per_minute: 0.4,
+    multiplier: 1, extras: [], surcharges: [], ...o,
+  });
+  it("night multiplier, airport extra and waiting time", () => {
+    expect(meterFare(ctx({ multiplier: 1.25, extras: [{ name: "Airport pickup", amount: 5 }] }),
+      { distanceKm: 4.1637, durationMin: 9.99, waitingMin: 2.5 })).toBe(22.7);
+  });
+  it("minimum fare", () => {
+    expect(meterFare(ctx({}), { distanceKm: 0.5, durationMin: 1 })).toBe(8);
+  });
+  it("MPV, two extras", () => {
+    expect(meterFare(ctx({ base: 4.5, per_km: 2, per_minute: 0.35, minimum: 10, waiting_per_minute: 0.45, multiplier: 1.5,
+      extras: [{ name: "a", amount: 2.5 }, { name: "b", amount: 1 }] }),
+      { distanceKm: 12.345, durationMin: 31.2, waitingMin: 7 })).toBe(68.4);
+  });
+  it("the minimum applies before multipliers and extras", () => {
+    expect(meterFare(ctx({ multiplier: 2, extras: [{ name: "x", amount: 1 }] }), { distanceKm: 0, durationMin: 0 })).toBe(17);
+  });
+});
+
+describe("addFix (live meter distance)", () => {
+  const at = (s: number) => s * 1000;
+  it("adds real movement", () => {
+    let m = addFix(0, null, { lat: 51.5, lng: -0.1, at: at(0) });
+    m = addFix(m.totalKm, m.last, { lat: 51.501, lng: -0.1, at: at(10) });   // ~111 m in 10 s
+    expect(m.totalKm).toBeCloseTo(0.111, 2);
+  });
+  it("ignores drift while standing still, but keeps measuring from the last real point", () => {
+    let m = addFix(0, null, { lat: 51.5, lng: -0.1, at: at(0) });
+    for (let i = 1; i <= 20; i++) m = addFix(m.totalKm, m.last, { lat: 51.5 + (i % 2) * 0.00003, lng: -0.1, at: at(i) });
+    expect(m.totalKm).toBe(0);
+  });
+  it("ignores inaccurate fixes and impossible jumps", () => {
+    let m = addFix(0, null, { lat: 51.5, lng: -0.1, at: at(0) });
+    m = addFix(m.totalKm, m.last, { lat: 51.6, lng: -0.1, at: at(5), accuracy: 200 });
+    m = addFix(m.totalKm, m.last, { lat: 51.6, lng: -0.1, at: at(5) });          // 11 km in 5 s
+    expect(m.totalKm).toBe(0);
   });
 });

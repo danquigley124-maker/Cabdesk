@@ -5,9 +5,15 @@ import { formatMoney, type Stop } from "@cabdesk/shared";
 import { LiveRefresh } from "@/components/live-refresh";
 import { StatusBadge } from "@/components/status-badge";
 import { requireStaff } from "@/lib/auth";
-import { assignableDrivers, driverNames, getBooking } from "@/lib/bookings";
+import { assignableDrivers, driverNames, fareAdjustments, getBooking } from "@/lib/bookings";
 import { BookingActions } from "./booking-actions";
+import { FareAdjustments } from "./fare-adjustments";
 import { describeEvent } from "./timeline";
+
+type Meter = {
+  source: "gps" | "estimate"; distance_km: number; duration_min: number; waiting_min: number | null; fare: number;
+  pricing: { tariff_name: string; surcharges: ({ name: string; multiplier: number } | { name: string; amount: number })[] } | null;
+};
 
 export const metadata: Metadata = { title: "Booking · CabDesk" };
 
@@ -26,7 +32,10 @@ export default async function BookingPage({ params }: PageProps<"/jobs/[id]">) {
     const p = e.payload as Record<string, unknown>;
     return [p.from, p.to, p.driver_id].filter((x): x is string => typeof x === "string" && UUID.test(x));
   }))];
-  const [names, drivers] = await Promise.all([driverNames(driverIds), assignableDrivers(operator.id)]);
+  const [names, drivers, adjustments] = await Promise.all([
+    driverNames(driverIds), assignableDrivers(operator.id), fareAdjustments(operator.id, { bookingId: b.id }),
+  ]);
+  const meter = (b as { meter?: Meter | null }).meter ?? null;
 
   const tz = operator.timezone;
   const fmt = (iso: string, withDate = true) => new Intl.DateTimeFormat("en-GB", {
@@ -74,6 +83,23 @@ export default async function BookingPage({ params }: PageProps<"/jobs/[id]">) {
             </dl>
           </section>
 
+          {meter && (
+            <section className="rounded-lg border border-slate-200 bg-white p-5" aria-label="Meter">
+              <h2 className="mb-3 text-sm font-semibold">Meter</h2>
+              <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+                <div><dt className="text-slate-500">Distance</dt><dd className="font-medium">{Number(meter.distance_km).toFixed(1)} km</dd></div>
+                <div><dt className="text-slate-500">Time</dt><dd className="font-medium">{Math.round(Number(meter.duration_min))} min</dd></div>
+                <div><dt className="text-slate-500">Waiting</dt><dd className="font-medium">{Math.round(Number(meter.waiting_min ?? 0))} min</dd></div>
+                <div><dt className="text-slate-500">Metered fare</dt><dd className="font-medium">{money(Number(meter.fare))}</dd></div>
+              </dl>
+              <p className="mt-3 text-xs text-slate-500">
+                {meter.source === "gps" ? "Measured from the driver's GPS trail" : "Not enough GPS points: priced from the booked route"}
+                {meter.pricing ? ` · ${meter.pricing.tariff_name} tariff` : ""}
+                {meter.pricing?.surcharges.length ? ` · ${meter.pricing.surcharges.map((x) => x.name).join(", ")}` : ""}
+              </p>
+            </section>
+          )}
+
           <section className="rounded-lg border border-slate-200 bg-white p-5">
             <h2 className="mb-3 text-sm font-semibold">Timeline</h2>
             <ol className="relative space-y-3 border-l border-slate-200 pl-5">
@@ -90,8 +116,9 @@ export default async function BookingPage({ params }: PageProps<"/jobs/[id]">) {
           </section>
         </div>
 
-        <aside className="h-fit rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="mb-4 text-sm font-semibold">Actions</h2>
+        <aside className="h-fit space-y-6 rounded-lg border border-slate-200 bg-white p-5">
+          <FareAdjustments bookingId={b.id} items={adjustments} currency={operator.currency} />
+          <h2 className="text-sm font-semibold">Actions</h2>
           <BookingActions
             bookingId={b.id} status={b.status} pickup={{ lat: b.pickup_lat, lng: b.pickup_lng }}
             vehicleType={b.vehicle_type} drivers={drivers} fareFinal={b.fare_final}

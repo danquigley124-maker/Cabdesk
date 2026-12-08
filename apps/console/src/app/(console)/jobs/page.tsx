@@ -4,7 +4,7 @@ import { formatMoney } from "@cabdesk/shared";
 import { LiveRefresh } from "@/components/live-refresh";
 import { StatusBadge } from "@/components/status-badge";
 import { requireStaff } from "@/lib/auth";
-import { JOB_TAB_LABELS, JOB_TABS, listBookings, tabCounts, type JobTab } from "@/lib/bookings";
+import { fareAdjustments, JOB_TAB_LABELS, JOB_TABS, listBookings, tabCounts, type JobTab } from "@/lib/bookings";
 
 export const metadata: Metadata = { title: "Jobs · CabDesk" };
 
@@ -18,9 +18,10 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const tab: JobTab = JOB_TABS.includes(params.tab as JobTab) ? (params.tab as JobTab) : "waiting";
   const q = typeof params.q === "string" ? params.q : "";
   const releaseMin = operator.settings.prebook_release_min ?? 15;
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, fareChanges] = await Promise.all([
     listBookings(operator.id, tab, q, releaseMin),
     tabCounts(operator.id, releaseMin),
+    fareAdjustments(operator.id, { pendingOnly: true }),
   ]);
   const tz = operator.timezone;
 
@@ -38,6 +39,16 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
         <Link href="/jobs/new" className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">
           New booking
         </Link>
+        {fareChanges.length > 0 && (
+          <div role="status" className="w-full rounded-md bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            {fareChanges.length === 1 ? "A driver is" : `${fareChanges.length} drivers are`} asking to change a fare:{" "}
+            {fareChanges.map((a, i) => (
+              <span key={a.id}>{i > 0 && ", "}
+                <Link className="font-medium underline" href={`/jobs/${a.booking_id}`}>#{a.booking?.number ?? "?"}</Link>
+              </span>
+            ))}
+          </div>
+        )}
       </header>
 
       <nav className="flex gap-1 border-b border-slate-200 bg-white px-6" aria-label="Job lists">

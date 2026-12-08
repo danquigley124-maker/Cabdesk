@@ -6,6 +6,7 @@ import {
   type BookingInput, type Place, type Tariff,
 } from "@cabdesk/shared";
 import { AddressInput } from "@/components/address-input";
+import { useQuote } from "@/lib/use-quote";
 import { createBooking, type CreateBookingState } from "../actions";
 
 const PAYMENT_LABELS = { cash: "Cash", card: "Card", account: "Account" } as const;
@@ -38,9 +39,13 @@ export function BookingForm({ tariffs, currency }: { tariffs: Tariff[]; currency
   };
 
   const tariff = tariffs.find((t) => t.vehicle_type === input.vehicleType);
-  const estimate = tariff && input.pickup && input.dropoff
+  const points = input.pickup && input.dropoff ? [input.pickup, ...chosenStops, input.dropoff] : null;
+  const quote = useQuote(points, payload.pickupTime);
+  const server = quote.quotes?.find((q) => q.vehicle_type === input.vehicleType);
+  // Shown straight away and if the server can't be reached; the server price (with surcharges) replaces it.
+  const local = tariff && points
     ? (() => {
-        const route = approximateRoute([input.pickup, ...chosenStops, input.dropoff]);
+        const route = approximateRoute(points);
         return { ...route, fare: estimateFare({ tariff, ...route }) };
       })()
     : null;
@@ -127,14 +132,27 @@ export function BookingForm({ tariffs, currency }: { tariffs: Tariff[]; currency
 
       <aside className="h-fit space-y-4 rounded-lg border border-slate-200 bg-white p-5 lg:sticky lg:top-6">
         <h2 className="text-sm font-semibold">Fare estimate</h2>
-        {estimate ? (
+        {server ? (
           <>
-            <div className="text-3xl font-semibold tabular-nums">{formatMoney(estimate.fare.total, currency)}</div>
+            <div className="text-3xl font-semibold tabular-nums" data-testid="fare-estimate">{formatMoney(Number(server.fare), currency)}</div>
             <p className="text-sm text-slate-600">
-              About {estimate.distanceKm.toFixed(1)} km, {Math.round(estimate.durationMin)} min ({tariff?.name} tariff)
-              {estimate.fare.minimumApplied ? ", minimum fare" : ""}.
+              About {Number(server.distance_km).toFixed(1)} km, {Math.round(Number(server.duration_min))} min ({server.tariff_name} tariff).
             </p>
-            <p className="text-xs text-slate-500">Straight-line estimate. Road routing and surcharges come with pricing (build step 7).</p>
+            {server.surcharges.length > 0 && (
+              <ul className="text-sm text-amber-800" aria-label="Surcharges">
+                {server.surcharges.map((x) => (
+                  <li key={x.name}>{x.name}: {"multiplier" in x ? `×${Number(x.multiplier)}` : `+${formatMoney(Number(x.amount), currency)}`}</li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-slate-500">Estimate from the straight-line route. The driver&apos;s meter sets the final fare.</p>
+          </>
+        ) : local ? (
+          <>
+            <div className="text-3xl font-semibold tabular-nums text-slate-400" data-testid="fare-estimate">{formatMoney(local.fare.total, currency)}</div>
+            <p className="text-sm text-slate-600">
+              {quote.error ? "Couldn't check surcharges; this is the base tariff only." : "Checking surcharges…"}
+            </p>
           </>
         ) : (
           <p className="text-sm text-slate-500">Choose a pickup and drop-off to see an estimate. Without a drop-off the meter decides.</p>

@@ -17,6 +17,9 @@ returns uuid language sql as $$
     '[]', p_vehicle, p_time)
 $$;
 
+-- Fares here are checked without time-of-day surcharges (07_pricing.sql covers those).
+update tariffs set surcharges = '[]';
+
 \set rider1 '''30000000-0000-0000-0000-000000000001'''
 \set rider2 '''30000000-0000-0000-0000-000000000002'''
 \set rider3 '''30000000-0000-0000-0000-000000000003'''

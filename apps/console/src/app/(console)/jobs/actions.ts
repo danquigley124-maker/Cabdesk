@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  approximateRoute, estimateFare, normalisePhone, validateBookingInput,
+  normalisePhone, validateBookingInput,
   type BookingInput, type BookingInputErrors, type Stop,
 } from "@cabdesk/shared";
 import { requireStaff } from "@/lib/auth";
@@ -42,13 +42,19 @@ export async function createBooking(_prev: CreateBookingState, form: FormData): 
   const phone = normalisePhone(input.passengerPhone)!;
   const stops: Stop[] = input.stops.map(({ address, lat, lng }) => ({ address, lat, lng }));
 
-  // Estimate on the server too, from the same tariff the form showed.
-  const tariff = tariffs.find((t) => t.vehicle_type === input.vehicleType);
-  const fareEstimate = tariff && input.dropoff
-    ? estimateFare({ tariff, ...approximateRoute([pickup, ...stops, input.dropoff]) }).total
-    : null;
-
   const db = await createClient();
+  // Price it the way the form showed: tariff plus surcharges at the pickup time.
+  let fareEstimate: number | null = null;
+  if (input.dropoff) {
+    const { data: quotes, error: quoteError } = await db.rpc("quote_fares", {
+      p_points: [pickup, ...stops, input.dropoff].map(({ lat, lng }) => ({ lat, lng })),
+      p_pickup_time: input.pickupTime,
+    });
+    if (quoteError) return { errors: {}, formError: dbMessage(quoteError.message) };
+    const q = (quotes as { vehicle_type: string; fare: number }[]).find((r) => r.vehicle_type === input.vehicleType);
+    fareEstimate = q ? Number(q.fare) : null;
+  }
+
   // Link to the passenger's account if this number belongs to one.
   const { data: passenger } = await db.from("profiles").select("id")
     .eq("operator_id", operator.id).eq("role", "passenger").eq("phone", phone).maybeSingle();
@@ -135,4 +141,10 @@ export async function setFinalFare(bookingId: string, amount: string): Promise<A
   if (!amount.trim() || !Number.isFinite(fare) || fare < 0 || fare > 10_000) return { error: "Enter a valid fare." };
   return run(bookingId, (db) => db.from("bookings").update({ fare_final: fare }, { count: "exact" })
     .eq("id", bookingId).eq("status", "completed"));
+}
+
+export async function decideFareAdjustment(bookingId: string, adjustmentId: string, approve: boolean, note: string): Promise<ActionResult> {
+  return run(bookingId, (db) => db.rpc("dispatcher_decide_fare_adjustment", {
+    p_adjustment: adjustmentId, p_approve: approve, p_note: note.trim().slice(0, 300) || null,
+  }));
 }

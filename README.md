@@ -68,7 +68,8 @@ Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passenge
   fare estimate. A phone number that belongs to a passenger account links the booking to it.
 - **Booking page** (`/jobs/<id>`): details, the full audit timeline, and actions that depend on the status:
   assign (available drivers, matching vehicle and nearest first), reassign, return to queue, no-show,
-  cancel with a reason, edit details, correct the final fare.
+  cancel with a reason, edit details, correct the final fare, approve or turn down a driver's fare change. Completed
+  trips show the meter breakdown. The job board flags fare changes waiting for a decision.
 - **Address search** uses Google Places when `GOOGLE_MAPS_API_KEY` is set (server-side only), otherwise the free
   Photon/OpenStreetMap service, which is fine for development but not production volumes.
 
@@ -84,7 +85,9 @@ Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passenge
 - **Offers:** full-screen with a sound, vibration and countdown; pickup distance, trip length, fare and payment.
   Accept or decline (`respond_to_offer`). Once the countdown runs out the server refuses a late answer.
 - **Job screen:** navigate with Google Maps, Apple Maps or Waze; call the passenger; Arrived → Start trip →
-  Complete (confirm or change the fare); no-show; hand the job back to dispatch with a reason.
+  Complete; no-show; hand the job back to dispatch with a reason. While on the trip a live meter shows the
+  running fare (see Pricing). After completing, the screen shows the fare to collect and lets the driver ask the
+  office for a change.
 - **Poor signal:** job steps tapped with no connection are saved on the phone and sent in order when it returns
   (every 15 s and when the app comes back to the foreground). The RPCs are idempotent, so a retry is safe.
 - **Earnings:** today and this week (from Monday), with recent trips.
@@ -164,6 +167,26 @@ $$);
 
 If the Routes API fails or times out, that run falls back to straight-line distance.
 
+## Pricing
+
+The database prices everything (`supabase/migrations/20261208000005_pricing.sql`); the apps only display it.
+
+- **Tariffs** per vehicle type: base, per km, per minute, minimum, waiting per minute. **Surcharges** live in the
+  tariff: a multiplier or a fixed amount, limited to local times (which may run past midnight, e.g. 22:00–06:00)
+  and/or a zone (pickup, drop-off or either end, e.g. an airport).
+- **Quotes:** `quote_fares(points, pickup_time)` prices a route for every vehicle type with the surcharges that apply
+  at the pickup time. The console form, the passenger app and bookings all use it, so the price shown is the price
+  saved. Distance is straight line × 1.3 at 25 km/h until road routing is switched on.
+- **Fare:** `max(base + km + minutes + waiting, minimum) × multipliers + fixed extras`, to the nearest 10p.
+  `fare_total()` in SQL and `meterFare()` in `packages/shared` must agree (parity tests on both sides).
+- **Meter:** the driver app counts distance from GPS fixes (ignoring poor accuracy, drift and jumps) and shows a
+  running fare. It's only a display: at completion the server works out the final fare from the GPS trail it
+  stored (`trip_meter`), the time from Start trip to Complete, and waiting beyond `settings.free_waiting_min`
+  (default 3) after arriving. With too little GPS data it uses the booked estimate. The breakdown is kept in
+  `bookings.meter`. A completion sent late from the offline queue uses the time it was tapped.
+- **Fare changes:** a driver can ask for a different fare within 24 hours (`driver_request_fare_adjustment`); a
+  dispatcher approves or turns it down (`dispatcher_decide_fare_adjustment`). Both are on the booking's timeline.
+
 ## Status
 
 - Step 1 done: monorepo, migrations, RLS, seed.
@@ -175,3 +198,5 @@ If the Routes API fails or times out, that run falls back to straight-line dista
   optional road-ETA ranking).
 - Step 6 done: passenger app and web booking page (SMS sign-up, booking with server-side fares, live tracking,
   cancel with fee, rating, history, saved places).
+- Step 7 done: pricing (surcharges by time and zone, server quotes everywhere, live meter in the driver app,
+  final fare from the GPS trail, fare change requests and approvals).

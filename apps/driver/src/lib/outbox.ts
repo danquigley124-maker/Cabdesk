@@ -4,7 +4,7 @@
  * call are idempotent, so sending one twice is harmless.
  */
 export type OutboxItem =
-  | { kind: "advance"; bookingId: string; status: "driver_arrived" | "on_trip" | "completed" | "no_show"; fare?: number; at: number }
+  | { kind: "advance"; bookingId: string; status: "driver_arrived" | "on_trip" | "completed" | "no_show"; at: number }
   | { kind: "release"; bookingId: string; reason: string; at: number };
 
 export interface OutboxStore {

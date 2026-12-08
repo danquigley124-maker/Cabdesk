@@ -28,3 +28,21 @@ export const isValidLatLng = (p: Partial<LatLng> | null | undefined): p is LatLn
   !!p && typeof p.lat === "number" && typeof p.lng === "number" &&
   Number.isFinite(p.lat) && Number.isFinite(p.lng) &&
   Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+
+export type Fix = LatLng & { accuracy?: number | null; at: number };
+
+/**
+ * Distance driven along GPS fixes, for the live meter. Skips fixes with poor
+ * accuracy (over 50 m), moves under 10 m (standing still, GPS drift) and jumps
+ * faster than 60 m/s (glitches). Returns the new total and the fix to measure
+ * the next leg from.
+ */
+export function addFix(totalKm: number, last: Fix | null, next: Fix): { totalKm: number; last: Fix | null } {
+  if (next.accuracy != null && next.accuracy > 50) return { totalKm, last };
+  if (!last) return { totalKm, last: next };
+  const km = haversineKm(last, next);
+  const seconds = Math.max(1, (next.at - last.at) / 1000);
+  if (km * 1000 < 10) return { totalKm, last };
+  if ((km * 1000) / seconds > 60) return { totalKm, last };
+  return { totalKm: totalKm + km, last: next };
+}
