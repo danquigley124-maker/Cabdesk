@@ -23,6 +23,23 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "cabdesk-driver"
+    "scheme": "cabdesk-driver",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "CabDesk shares your location with dispatch while you're on shift, including when the app is in the background, so you can be sent nearby jobs.",
+          "locationWhenInUsePermission": "CabDesk shares your location with dispatch while you're on shift so you can be sent nearby jobs.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      "expo-audio"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

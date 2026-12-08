@@ -16,6 +16,7 @@ Cloud taxi dispatch: a web dispatch console, a driver app and a passenger app on
 pnpm install
 pnpm dlx supabase start          # local Supabase in Docker: applies migrations + seed
 cp .env.example apps/console/.env.local   # fill in the anon key printed by `supabase start`
+cp .env.example apps/driver/.env.local    # on a phone, use your computer's LAN IP instead of 127.0.0.1
 pnpm --filter @cabdesk/console dev
 pnpm --filter @cabdesk/driver start
 ```
@@ -25,8 +26,8 @@ Demo logins (password `password123`): `admin@`, `dispatch@`, `driver1@` … `dri
 ## Tests
 
 ```bash
-pnpm db:test                         # migrations + seed + 58 RLS / lifecycle checks on plain Postgres + PostGIS
-pnpm turbo run test typecheck lint   # shared unit tests, typecheck, lint
+pnpm db:test                         # migrations + seed + 71 RLS / lifecycle checks on plain Postgres + PostGIS
+pnpm turbo run test typecheck lint   # unit tests, typecheck, lint for every package
 ```
 
 ## Database in brief
@@ -68,8 +69,31 @@ Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passenge
 - **Address search** uses Google Places when `GOOGLE_MAPS_API_KEY` is set (server-side only), otherwise the free
   Photon/OpenStreetMap service, which is fine for development but not production volumes.
 
+## Driver app
+
+- **Sign in** with email and password, or a one-time code by SMS (accounts are created by the operator, not
+  in the app).
+- **Shift screen:** pick a vehicle (`driver_set_vehicle`: one of the operator's, not in use by another online
+  driver), then go online. The database refuses to put a driver online without a vehicle. The screen stays
+  awake while online.
+- **Location:** background tracking with a foreground notification on Android, every 5 s while waiting and
+  every 2 s on a job; off when offline. Sent through `driver_update_location`, which ignores late fixes.
+- **Offers:** full-screen with a sound, vibration and countdown; pickup distance, trip length, fare and payment.
+  Accept or decline (`respond_to_offer`). Once the countdown runs out the server refuses a late answer.
+- **Job screen:** navigate with Google Maps, Apple Maps or Waze; call the passenger; Arrived → Start trip →
+  Complete (confirm or change the fare); no-show; hand the job back to dispatch with a reason.
+- **Poor signal:** job steps tapped with no connection are saved on the phone and sent in order when it returns
+  (every 15 s and when the app comes back to the foreground). The RPCs are idempotent, so a retry is safe.
+- **Earnings:** today and this week (from Monday), with recent trips.
+- **Live updates** over Realtime, falling back to a 10 s refresh while disconnected.
+
+Background location needs a development build (`pnpm --filter @cabdesk/driver exec expo run:android` or
+`run:ios`); Expo Go only tracks while the app is open.
+
 ## Status
 
 - Step 1 done: monorepo, migrations, RLS, seed.
 - Step 2 done: console sign-in and roles, app shell, live driver map.
 - Step 3 done: booking creation, job board, booking page with timeline and dispatcher actions.
+- Step 4 done: driver app (sign-in, vehicle and shift, background location, offers, job flow, offline queue,
+  earnings).

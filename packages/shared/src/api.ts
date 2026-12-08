@@ -15,6 +15,9 @@ export const rpc = (db: SupabaseClient) => ({
   driverSetStatus: async (status: Extract<DriverStatus, "offline" | "available">) =>
     unwrap<DriverStatus>(await db.rpc("driver_set_status", { p_status: status })),
 
+  driverSetVehicle: async (vehicleId: string | null) =>
+    unwrap(await db.rpc("driver_set_vehicle", { p_vehicle: vehicleId })),
+
   driverUpdateLocation: async (p: LatLng & { heading?: number; speed?: number; recordedAt?: Date }) =>
     unwrap(await db.rpc("driver_update_location", {
       p_lat: p.lat, p_lng: p.lng, p_heading: p.heading ?? null, p_speed: p.speed ?? null,
