@@ -1,0 +1,16 @@
+{
+  "extends": "@cabdesk/tsconfig/base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "allowImportingTsExtensions": true,
+    "types": []
+  },
+  "include": [
+    "*.ts",
+    "../../supabase/functions/**/*.ts"
+  ]
+}

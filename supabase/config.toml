@@ -22,3 +22,8 @@ enable_confirmations = false
 # under [auth.sms.twilio] with env() secrets before enabling in production.
 enable_signup = true
 enable_confirmations = true
+
+# The dispatch function checks for the service role key itself (so it also works
+# with the newer non-JWT secret keys); nobody else can run it.
+[functions.dispatch]
+verify_jwt = false

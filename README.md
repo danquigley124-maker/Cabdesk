@@ -8,7 +8,8 @@ Cloud taxi dispatch: a web dispatch console, a driver app and a passenger app on
 | `apps/driver` | Driver app (Expo) |
 | `apps/passenger` | Passenger app (Expo) |
 | `packages/shared` | Types, booking status rules, typed RPC client |
-| `supabase/` | Migrations, RLS, seed data, SQL tests |
+| `packages/edge-functions` | Tests and typecheck for the Edge Functions |
+| `supabase/` | Migrations, RLS, seed data, SQL tests, Edge Functions |
 
 ## Getting started
 
@@ -26,7 +27,7 @@ Demo logins (password `password123`): `admin@`, `dispatch@`, `driver1@` … `dri
 ## Tests
 
 ```bash
-pnpm db:test                         # migrations + seed + 71 RLS / lifecycle checks on plain Postgres + PostGIS
+pnpm db:test                         # migrations + seed + 121 RLS / lifecycle / dispatch checks on plain Postgres + PostGIS
 pnpm turbo run test typecheck lint   # unit tests, typecheck, lint for every package
 ```
 
@@ -90,6 +91,50 @@ Sign in as `dispatch@cabdesk.test` or `admin@cabdesk.test`. Drivers and passenge
 Background location needs a development build (`pnpm --filter @cabdesk/driver exec expo run:android` or
 `run:ios`); Expo Go only tracks while the app is open.
 
+## Dispatch engine
+
+Runs in the database (`supabase/migrations/20261208000003_dispatch_engine.sql`), so choosing a driver,
+creating the offer and moving the booking happen under one set of row locks (`for update skip locked`:
+two schedulers running at once never double-offer a driver). `dispatch_tick()` runs every 5 seconds:
+
+1. Expires offers past their deadline (booking back to the queue, driver available).
+2. Moves a job to **unallocated** after 3 failed offers or 2 minutes in the queue. Every open console
+   shows a toast with a chime, and a red count in the sidebar until it is dealt with.
+3. Offers each due job to the best driver: available, the booked vehicle type, a location fix from the
+   last 60 s, within the radius, not already offered this job, and not someone who handed it back.
+   Ranked by distance in 250 m bands, then by time since their last job. The offer lasts 20 s.
+
+Pre-booked jobs are released 15 minutes before pickup, and their 2-minute clock starts then. A dispatcher
+returning a job to the queue restarts the count. Manual assign, reassign and cancel always win; an open offer
+is withdrawn. Every offer, decline, lapse and alert is in the booking's timeline. All the numbers are
+operator settings (`operators.settings`: `auto_dispatch`, `dispatch_radius_m`, `offer_timeout_s`,
+`max_offer_attempts`, `unallocated_after_s`, `prebook_release_min`).
+
+**Scheduling.** The migration schedules `dispatch_tick()` with pg_cron every 5 seconds (enable the
+pg_cron extension in the Supabase dashboard first if the migration reports it missing).
+
+**Road ETAs (optional).** The `dispatch` Edge Function re-ranks the nearest five drivers by driving time
+from the Google Routes API, the successor to the Directions API, using the same rule in 1-minute bands. To use it:
+
+```bash
+supabase secrets set GOOGLE_MAPS_API_KEY=...      # Routes API enabled on the key
+supabase functions deploy dispatch
+```
+
+Then point the schedule at the function instead of the SQL tick. The service role key goes in Vault, never in the apps:
+
+```sql
+select vault.create_secret('<service role key>', 'service_role_key');
+select cron.schedule('cabdesk-dispatch', '5 seconds', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/dispatch',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets where name = 'service_role_key')))
+$$);
+```
+
+If the Routes API fails or times out, that run falls back to straight-line distance.
+
 ## Status
 
 - Step 1 done: monorepo, migrations, RLS, seed.
@@ -97,3 +142,5 @@ Background location needs a development build (`pnpm --filter @cabdesk/driver ex
 - Step 3 done: booking creation, job board, booking page with timeline and dispatcher actions.
 - Step 4 done: driver app (sign-in, vehicle and shift, background location, offers, job flow, offline queue,
   earnings).
+- Step 5 done: dispatch engine (auto dispatch, offer expiry, retries, unallocated alerts, pre-book release,
+  optional road-ETA ranking).

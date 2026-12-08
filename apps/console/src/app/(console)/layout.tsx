@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { DispatchAlerts } from "@/components/dispatch-alerts";
 import { NavLink } from "@/components/nav-link";
 import { requireStaff } from "@/lib/auth";
 import { signOut } from "../login/actions";
@@ -37,6 +38,9 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
           <Suspense>
             <AdminNav />
           </Suspense>
+          <Suspense>
+            <Alerts />
+          </Suspense>
         </nav>
         <Suspense fallback={<div className="h-20 border-t border-slate-800" />}>
           <UserBox />
@@ -52,6 +56,11 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
 async function OperatorName() {
   const { operator } = await requireStaff();
   return <div className="truncate text-xs text-slate-400">{operator.name}</div>;
+}
+
+async function Alerts() {
+  const { operator } = await requireStaff();
+  return <DispatchAlerts operatorId={operator.id} />;
 }
 
 async function AdminNav() {

@@ -26,6 +26,16 @@ export function describeEvent(e: EventRow, driverName: (id: unknown) => string):
       return `Final fare set to ${p.to ?? "none"}${p.from != null ? ` (was ${p.from})` : ""}`;
     case "details_changed":
       return `Changed ${Object.keys(p).map((k) => FIELD_LABELS[k] ?? k).join(", ")}`;
+    case "offer_sent":
+      return `Offered to ${driverName(p.driver_id)}${Number(p.attempt) > 1 ? ` (attempt ${String(p.attempt)})` : ""}`;
+    case "offer_declined":
+      return `${driverName(p.driver_id)} declined`;
+    case "offer_expired":
+      return `Offer to ${driverName(p.driver_id)} lapsed`;
+    case "dispatch_alert":
+      return p.reason === "max_offers"
+        ? "Auto dispatch gave up: no driver accepted"
+        : "Auto dispatch gave up: no driver found in time";
     default:
       return e.type.replace(/_/g, " ");
   }

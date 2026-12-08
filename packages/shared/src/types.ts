@@ -69,7 +69,7 @@ export interface Booking {
   pickup_time: string | null; vehicle_type: string; notes: string | null;
   source: BookingSource; fare_estimate: number | null; fare_final: number | null;
   payment_method: PaymentMethod; status: BookingStatus; driver_id: string | null;
-  offer_attempts: number; cancel_reason: string | null; created_at: string; updated_at: string;
+  offer_attempts: number; queued_at: string; cancel_reason: string | null; created_at: string; updated_at: string;
 }
 
 export interface BookingEvent {

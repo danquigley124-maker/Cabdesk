@@ -1,0 +1,16 @@
+{
+  "name": "@cabdesk/edge-functions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tests and typecheck for the Supabase Edge Functions in supabase/functions (Deno). Kept out of that folder so Deno does not treat it as an npm project.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cabdesk/tsconfig": "workspace:*",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.0"
+  }
+}
